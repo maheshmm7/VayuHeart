@@ -1,0 +1,138 @@
+@import "tailwindcss";
+
+/* ==========================================================================
+   Three-Layer Design Token Architecture — Minimalist Swiss Civic Studio
+   Source: design-system/vayuhearth/MASTER.md
+   ========================================================================== */
+:root {
+  /* Layer 1: Primitive Palette */
+  --vh-cobalt-900: #1e3a8a;
+  --vh-cobalt-950: #172554;
+  --vh-blue-600: #2563eb;
+  --vh-terracotta-600: #ea580c;
+  --vh-slate-900: #0f172a;
+  --vh-slate-600: #475569;
+  --vh-slate-200: #e2e8f0;
+  --vh-paper: #f8fafc;
+
+  /* Layer 2: Semantic Tokens */
+  --color-primary: var(--vh-cobalt-900);
+  --color-secondary: var(--vh-blue-600);
+  --color-accent: var(--vh-terracotta-600);
+  --color-background: var(--vh-paper);
+  --color-foreground: var(--vh-slate-900);
+  --color-card: #ffffff;
+  --color-border: var(--vh-slate-200);
+  --color-ring: var(--vh-cobalt-900);
+
+  /* Layer 3: Typography & Motion Tokens */
+  --font-heading: "Inter", "Segoe UI", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-body: "Inter", "Segoe UI", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --ease-out-strong: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out-strong: cubic-bezier(0.77, 0, 0.175, 1);
+}
+
+html,
+body {
+  background-color: var(--color-background);
+  color: var(--color-foreground);
+  font-family: var(--font-body);
+}
+
+h1,
+h2,
+h3,
+h4,
+.font-heading {
+  font-family: var(--font-heading);
+}
+
+.font-mono-metric {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Uniform tactile feedback across all interactive controls */
+.vh-press {
+  cursor: pointer;
+  transition: transform 140ms var(--ease-out-strong), background-color 160ms ease,
+    border-color 160ms ease, opacity 160ms ease;
+}
+
+.vh-press:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+/* VayuHearth Brand Logo Animations */
+@keyframes vh-hearth-breathe {
+  0%,
+  100% {
+    opacity: 0.9;
+    transform: scale(0.98);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.03);
+  }
+}
+
+@keyframes vh-ribbon-flow {
+  0% {
+    stroke-dashoffset: 48;
+    opacity: 0.78;
+  }
+  50% {
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0.78;
+  }
+}
+
+@keyframes vh-pulse-ring {
+  0% {
+    opacity: 0.45;
+    transform: scale(0.94);
+  }
+  70% {
+    opacity: 0;
+    transform: scale(1.16);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.16);
+  }
+}
+
+.vh-animate-hearth {
+  transform-origin: 32px 42px;
+  animation: vh-hearth-breathe 1.8s var(--ease-in-out-strong) infinite;
+}
+
+.vh-animate-ribbon {
+  stroke-dasharray: 28 20;
+  animation: vh-ribbon-flow 1.35s linear infinite;
+}
+
+.vh-animate-ring {
+  transform-origin: center;
+  animation: vh-pulse-ring 1.6s var(--ease-out-strong) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vh-press {
+    transition: opacity 150ms ease, background-color 150ms ease;
+  }
+
+  .vh-press:active:not(:disabled) {
+    transform: none;
+  }
+
+  .vh-animate-hearth,
+  .vh-animate-ribbon,
+  .vh-animate-ring {
+    animation: none;
+  }
+}
