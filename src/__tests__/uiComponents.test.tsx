@@ -221,7 +221,11 @@ describe("VayuHearthStudio Persistence, Live AQI & Shell", () => {
     render(<VayuHearthStudio />);
 
     expect(await screen.findByText("Chennai Winter Air Plan (AQI 145)")).toBeInTheDocument();
-    expect(screen.getByText(/Saved locally/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Saved locally/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Auto-save ready/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Offline Simulation/i)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: /Context & Setup/i }));
+    expect(screen.getByLabelText(/City or Neighborhood/i)).toHaveValue("Chennai");
 
     // Verify Reset clears saved state
     fireEvent.click(screen.getByRole("button", { name: /Reset/i }));

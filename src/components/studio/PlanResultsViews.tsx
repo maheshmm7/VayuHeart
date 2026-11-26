@@ -25,8 +25,6 @@ interface PlanResultsViewsProps {
   plan: ActionPlan | null;
   impactMetrics: HouseholdImpactMetrics | null;
   comparisonItems: ImpactCategoryComparison[] | null;
-  source: "gemini" | "simulation" | null;
-  fallbackReason?: string | null;
   mode: ScopeMode;
   initialCommunityHouseholds: number;
   isLoading: boolean;
@@ -50,8 +48,6 @@ export function PlanResultsViews({
   plan,
   impactMetrics,
   comparisonItems,
-  source,
-  fallbackReason,
   mode,
   initialCommunityHouseholds,
   isLoading,
@@ -126,12 +122,6 @@ export function PlanResultsViews({
             {mode} playbook
           </span>
         </div>
-
-        {source === "simulation" && fallbackReason && (
-          <p className="mt-2 rounded-[8px] border border-orange-200 bg-orange-50 px-3 py-1 text-[11px] text-[#9A3412]">
-            {fallbackReason}
-          </p>
-        )}
       </AppCard>
 
       {activeView === "routine" && (

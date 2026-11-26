@@ -93,9 +93,6 @@ const VIEW_HEADERS: Record<StudioViewId, { title: string; subtitle: string }> = 
 interface PlanApiResponse {
   plan: ActionPlan;
   impactMetrics: HouseholdImpactMetrics;
-  source: "gemini" | "simulation";
-  model: string;
-  fallbackReason?: string;
   error?: string;
 }
 
@@ -110,10 +107,6 @@ export function VayuHearthStudio() {
   const [activePayload, setActivePayload] = useState<PlanRequest>(DEFAULT_FORM);
   const [plan, setPlan] = useState<ActionPlan | null>(null);
   const [impactMetrics, setImpactMetrics] = useState<HouseholdImpactMetrics | null>(null);
-  const [source, setSource] = useState<"gemini" | "simulation" | null>(null);
-  const [modelName, setModelName] = useState<string | null>(null);
-  const [fallbackReason, setFallbackReason] = useState<string | null>(null);
-  const [preferSimulation, setPreferSimulation] = useState(false);
   const [aqiOverrideEnabled, setAqiOverrideEnabled] = useState(false);
   const [liveAqiMeta, setLiveAqiMeta] =
     useState<PersistedWorkspaceState["liveAqiMeta"]>(null);
@@ -139,10 +132,6 @@ export function VayuHearthStudio() {
         if (saved.activePayload) setActivePayload(saved.activePayload);
         if (saved.plan) setPlan(saved.plan);
         if (saved.impactMetrics) setImpactMetrics(saved.impactMetrics);
-        if (saved.source) setSource(saved.source);
-        if (saved.modelName) setModelName(saved.modelName);
-        if (saved.fallbackReason !== undefined) setFallbackReason(saved.fallbackReason);
-        if (saved.preferSimulation !== undefined) setPreferSimulation(saved.preferSimulation);
         if (saved.aqiOverrideEnabled !== undefined) setAqiOverrideEnabled(saved.aqiOverrideEnabled);
         if (saved.liveAqiMeta) {
           setLiveAqiMeta(saved.liveAqiMeta);
@@ -165,10 +154,10 @@ export function VayuHearthStudio() {
       activePayload,
       plan,
       impactMetrics,
-      source,
-      modelName,
-      fallbackReason,
-      preferSimulation,
+      source: null,
+      modelName: null,
+      fallbackReason: null,
+      preferSimulation: false,
       aqiOverrideEnabled,
       liveAqiMeta,
     });
@@ -179,10 +168,6 @@ export function VayuHearthStudio() {
     activePayload,
     plan,
     impactMetrics,
-    source,
-    modelName,
-    fallbackReason,
-    preferSimulation,
     aqiOverrideEnabled,
     liveAqiMeta,
   ]);
@@ -209,7 +194,7 @@ export function VayuHearthStudio() {
         };
         if (!response.ok || typeof data.usAqi !== "number") {
           setAqiStatusMessage(
-            data.error ?? "Live AQI unavailable; enable simulation override if needed.",
+            data.error ?? "Live AQI unavailable; enable custom AQI below if needed.",
           );
           return;
         }
@@ -229,9 +214,9 @@ export function VayuHearthStudio() {
           city: applyCityName && data.resolvedName ? data.resolvedName : prev.city,
           aqiValue: aqiOverrideEnabled ? prev.aqiValue : safeAqi,
         }));
-        setAqiStatusMessage("Live reading synced from Open-Meteo.");
+        setAqiStatusMessage("Live air quality synced.");
       } catch {
-        setAqiStatusMessage("Live AQI offline; toggle simulation override below if needed.");
+        setAqiStatusMessage("Live AQI offline; toggle custom AQI below if needed.");
       } finally {
         setIsLookingUpAqi(false);
       }
@@ -276,7 +261,7 @@ export function VayuHearthStudio() {
       const response = await fetch("/api/plan", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...payload, preferSimulation }),
+        body: JSON.stringify(payload),
       });
 
       const data = (await response.json()) as PlanApiResponse;
@@ -288,9 +273,6 @@ export function VayuHearthStudio() {
       setActivePayload(payload);
       setPlan(data.plan);
       setImpactMetrics(data.impactMetrics);
-      setSource(data.source);
-      setModelName(data.model);
-      setFallbackReason(data.fallbackReason ?? null);
     } catch {
       setApiError("Network issue while contacting VayuHearth planner. Please retry.");
     } finally {
@@ -302,7 +284,7 @@ export function VayuHearthStudio() {
     const next = PRESET_PROFILES[presetKey];
     setAqiOverrideEnabled(true);
     setLiveAqiMeta(null);
-    setAqiStatusMessage("Preset smog scenario loaded (manual simulation active).");
+    setAqiStatusMessage("Preset smog scenario loaded.");
     setForm(next);
     void generateForPayload(next);
   };
@@ -314,9 +296,6 @@ export function VayuHearthStudio() {
     setActivePayload(DEFAULT_FORM);
     setPlan(null);
     setImpactMetrics(null);
-    setSource(null);
-    setModelName(null);
-    setFallbackReason(null);
     setLiveAqiMeta(null);
     setAqiOverrideEnabled(false);
     setAqiStatusMessage(null);
@@ -407,8 +386,6 @@ export function VayuHearthStudio() {
                   setForm((prev) => ({ ...prev, aqiValue: liveAqiMeta.usAqi }));
                 }
               }}
-              preferSimulation={preferSimulation}
-              onToggleSimulation={setPreferSimulation}
               fieldErrors={fieldErrors}
             />
           ) : (
@@ -417,8 +394,6 @@ export function VayuHearthStudio() {
               plan={plan}
               impactMetrics={impactMetrics}
               comparisonItems={comparisonItems}
-              source={source}
-              fallbackReason={fallbackReason}
               mode={activePayload.mode}
               initialCommunityHouseholds={activePayload.communityHouseholds}
               isLoading={isGenerating}

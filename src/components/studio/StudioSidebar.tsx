@@ -49,7 +49,7 @@ const AQI_SCALE = [
 
 /**
  * Balanced Swiss Studio navigation rail:
- * Brand -> 5 Studio Views -> Quick Demo Scenarios -> AQI Reference Legend -> Persistence Status.
+ * Brand -> 5 Studio Views -> Quick Demo Scenarios -> AQI Reference Legend.
  */
 export function StudioSidebar({
   activeView,
@@ -63,7 +63,7 @@ export function StudioSidebar({
   const hasCity = city.trim().length >= 2;
 
   return (
-    <aside className="flex shrink-0 flex-col justify-between border-b border-slate-200 bg-white lg:w-[252px] lg:border-b-0 lg:border-r">
+    <aside className="flex shrink-0 flex-col border-b border-slate-200 bg-white lg:w-[252px] lg:border-b-0 lg:border-r">
       <div>
         <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
           <VayuHearthBrand size="sm" animated={isBusy} />
@@ -157,18 +157,6 @@ export function StudioSidebar({
               </li>
             ))}
           </ul>
-        </div>
-      </div>
-
-      <div className="hidden border-t border-slate-200 px-3.5 pb-12 pt-3 lg:block">
-        <div
-          className={`rounded-[10px] border px-3 py-2 text-[11px] font-medium ${
-            hasPlan
-              ? "border-emerald-200 bg-emerald-50/70 text-emerald-900"
-              : "border-slate-200 bg-slate-50 text-slate-600"
-          }`}
-        >
-          {hasPlan ? "Saved locally across refresh" : "Auto-save ready for your plan"}
         </div>
       </div>
     </aside>

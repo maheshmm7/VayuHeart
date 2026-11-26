@@ -9,7 +9,6 @@ import {
   RefreshCw,
   Sparkles,
   Trees,
-  Wind,
 } from "lucide-react";
 import {
   AppButton,
@@ -55,8 +54,6 @@ interface SetupGridViewProps {
   liveAqiMeta: PersistedWorkspaceState["liveAqiMeta"];
   aqiOverrideEnabled: boolean;
   onToggleAqiOverride: (enabled: boolean) => void;
-  preferSimulation: boolean;
-  onToggleSimulation: (value: boolean) => void;
   fieldErrors: FieldErrorItem[];
 }
 
@@ -121,7 +118,7 @@ const VENTILATION_OPTIONS: Array<SelectOption<VentilationType>> = [
  * - Band 1: Scope + Location + Live AQI Reading
  * - Band 2: 3 naturally-sized equal-height context cards
  * - Band 3: Live Baseline-vs-Optimized ImpactChart updating in real time
- * - Band 4: KPI Strip + Simulation Switch + Generate Plan CTA
+ * - Band 4: KPI Strip + Generate Plan CTA
  */
 export function SetupGridView({
   form,
@@ -135,8 +132,6 @@ export function SetupGridView({
   liveAqiMeta,
   aqiOverrideEnabled,
   onToggleAqiOverride,
-  preferSimulation,
-  onToggleSimulation,
   fieldErrors,
 }: SetupGridViewProps) {
   const errorSummaryRef = useRef<HTMLDivElement>(null);
@@ -327,7 +322,7 @@ export function SetupGridView({
                 ? `Synced for ${liveAqiMeta.resolvedName}${
                     liveAqiMeta.pm25 != null ? ` · PM2.5 ${liveAqiMeta.pm25} µg/m³` : ""
                   }`
-                : "Enter a city above to auto-sync live Open-Meteo air quality.")}
+                : "Enter a city above to sync live air quality.")}
           </p>
           <div className="flex flex-wrap items-center gap-3">
             {aqiOverrideEnabled && (
@@ -655,17 +650,6 @@ export function SetupGridView({
           </div>
 
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <label className="flex h-10 cursor-pointer items-center gap-2 rounded-[10px] border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700">
-              <input
-                type="checkbox"
-                checked={preferSimulation}
-                onChange={(e) => onToggleSimulation(e.target.checked)}
-                className="h-4 w-4 rounded accent-[#1E3A8A]"
-              />
-              <Wind className="h-3.5 w-3.5 text-[#1E3A8A]" aria-hidden="true" />
-              Offline Simulation
-            </label>
-
             <AppButton
               type="submit"
               variant="primary"
