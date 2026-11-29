@@ -3,11 +3,16 @@ import { generateActionPlan } from "@/lib/geminiClient";
 import { calculateImpactMetrics } from "@/lib/impactCalculator";
 import { checkRateLimit, getClientIp } from "@/lib/rateLimit";
 import { PlanRequestSchema } from "@/lib/schemas";
+import { readBoundedBody } from "@/lib/requestBody";
 
 const MAX_BODY_BYTES = 12_000;
 const RATE_LIMIT_PER_MIN = 20;
 
 export async function POST(request: Request) {
+  const origin = request.headers.get("origin");
+  if (request.headers.get("sec-fetch-site") === "cross-site" || (origin && origin !== new URL(request.url).origin)) {
+    return NextResponse.json({ error: "Cross-origin plan requests are not accepted." }, { status: 403 });
+  }
   const ip = getClientIp(request);
   const rate = checkRateLimit(`plan:${ip}`, RATE_LIMIT_PER_MIN, 60_000);
   if (!rate.allowed) {
@@ -22,7 +27,7 @@ export async function POST(request: Request) {
 
   try {
     const contentType = request.headers.get("content-type") ?? "";
-    if (contentType && !contentType.toLowerCase().includes("application/json")) {
+    if (contentType.split(";")[0].trim().toLowerCase() !== "application/json") {
       return NextResponse.json(
         { error: "Content-Type must be application/json." },
         { status: 415 },
@@ -37,11 +42,11 @@ export async function POST(request: Request) {
       );
     }
 
-    const rawBody = await request.text();
-    if (rawBody.length > MAX_BODY_BYTES) {
+    let rawBody: string;
+    try { rawBody = await readBoundedBody(request, MAX_BODY_BYTES); } catch (error) {
       return NextResponse.json(
         { error: "Request payload exceeds maximum allowed size." },
-        { status: 413 },
+        { status: error instanceof RangeError ? 413 : 400 },
       );
     }
 
@@ -56,7 +61,7 @@ export async function POST(request: Request) {
       typeof jsonBody === "object" &&
       jsonBody !== null &&
       "preferSimulation" in jsonBody &&
-      Boolean((jsonBody as { preferSimulation?: unknown }).preferSimulation);
+      (jsonBody as { preferSimulation?: unknown }).preferSimulation === true;
 
     const parsed = PlanRequestSchema.safeParse(jsonBody);
     if (!parsed.success) {
@@ -82,7 +87,7 @@ export async function POST(request: Request) {
         ...result,
         impactMetrics,
       },
-      { status: 200 },
+      { status: 200, headers: { "Cache-Control": "no-store" } },
     );
   } catch {
     return NextResponse.json(

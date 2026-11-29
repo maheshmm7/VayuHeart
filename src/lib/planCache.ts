@@ -4,6 +4,7 @@ interface CacheEntry {
   plan: ActionPlan;
   source: "gemini" | "simulation";
   model: string;
+  fallbackReason?: string;
   expiresAt: number;
 }
 

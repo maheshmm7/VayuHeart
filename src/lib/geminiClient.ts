@@ -4,6 +4,7 @@ import type { HouseholdImpactMetrics } from "./impactCalculator";
 import { planCache } from "./planCache";
 import { buildGeminiPrompt, SYSTEM_INSTRUCTION } from "./promptBuilder";
 import { ActionPlanSchema, type ActionPlan, type PlanRequest } from "./schemas";
+import { applySafetyPolicy } from "./guidance";
 
 export interface GeneratedPlanResult {
   plan: ActionPlan;
@@ -16,10 +17,7 @@ export interface GeneratedPlanResult {
 const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
 const FALLBACK_GEMINI_MODELS = [
   "gemini-3.5-flash-lite",
-  "gemini-3.5-flash",
   "gemini-3.8-flash",
-  "gemini-2.5-flash",
-  "gemini-flash-latest",
 ];
 const GEMINI_TIMEOUT_MS = 18000;
 
@@ -43,7 +41,7 @@ function buildModelCandidates(configuredModel?: string): string[] {
 }
 
 function computeCacheKey(input: PlanRequest, preferSimulation: boolean): string {
-  const normalized = JSON.stringify({ ...input, preferSimulation });
+  const normalized = JSON.stringify({ ...input, preferSimulation, model: process.env.GEMINI_MODEL, configured: Boolean(process.env.GEMINI_API_KEY), revision: 2 });
   return createHash("sha256").update(normalized).digest("hex");
 }
 
@@ -66,29 +64,32 @@ export async function generateActionPlan(
       source: cached.source,
       model: cached.model,
       cached: true,
+      fallbackReason: cached.fallbackReason,
     };
   }
 
   const apiKey = process.env.GEMINI_API_KEY?.trim();
-  const candidates = buildModelCandidates(process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL);
+  const candidates = buildModelCandidates(process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL).slice(0, 2);
 
   if (preferSimulation || !apiKey) {
     const plan = buildGroundedFallbackPlan(input, metrics);
-    planCache.set(cacheKey, { plan, source: "simulation", model: "grounded-rule-engine" });
+    const fallbackReason = preferSimulation
+      ? "Simulation preview selected."
+      : "GEMINI_API_KEY is not configured; running grounded local simulation.";
+    planCache.set(cacheKey, { plan, source: "simulation", model: "grounded-rule-engine", fallbackReason });
     return {
       plan,
       source: "simulation",
       model: "grounded-rule-engine",
       cached: false,
-      fallbackReason: !apiKey
-        ? "GEMINI_API_KEY is not configured; running grounded local simulation."
-        : "Simulation preview selected.",
+      fallbackReason,
     };
   }
 
   try {
     const promptText = buildGeminiPrompt(input, metrics);
     let lastStatus = 0;
+    const signal = AbortSignal.timeout(GEMINI_TIMEOUT_MS);
 
     for (const model of candidates) {
       const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
@@ -101,7 +102,7 @@ export async function generateActionPlan(
           "Content-Type": "application/json",
           "x-goog-api-key": apiKey,
         },
-        signal: AbortSignal.timeout(GEMINI_TIMEOUT_MS),
+        signal,
         body: JSON.stringify({
           systemInstruction: {
             parts: [{ text: SYSTEM_INSTRUCTION }],
@@ -114,7 +115,7 @@ export async function generateActionPlan(
           ],
           generationConfig: {
             temperature: 0.4,
-            maxOutputTokens: 3072,
+            maxOutputTokens: 6000,
             responseMimeType: "application/json",
           },
         }),
@@ -141,7 +142,12 @@ export async function generateActionPlan(
       }
 
       const parsedJson = JSON.parse(rawText);
-      const validated = ActionPlanSchema.parse(parsedJson);
+      const validated = applySafetyPolicy(ActionPlanSchema.parse(parsedJson), input);
+      // A bounded guard catches known unsupported claims; it is not a proof of semantic safety.
+      const adviceText = JSON.stringify([validated.dailyRoutine, validated.indoorHacks, validated.sustainableAlternatives]);
+      if (/\d\s*%|solar dispersion window|moisture bowls|(?:midday|noon) is (?:always )?safe/i.test(adviceText)) {
+        throw new Error("Unsupported recommendation in AI output");
+      }
 
       planCache.set(cacheKey, { plan: validated, source: "gemini", model });
       return {

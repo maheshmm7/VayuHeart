@@ -1,5 +1,6 @@
 import fs from "fs";
 import path from "path";
+import { execFileSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import { POST } from "@/app/api/plan/route";
 import { ActionPlanSchema } from "@/lib/schemas";
@@ -94,19 +95,20 @@ describe("PromptWars Submission Parameters Verification", () => {
   });
 
   it("Efficiency & Repo Rule: keeps tracked project files well below the 10 MB limit", () => {
-    const files = collectFiles(ROOT).filter((f) => path.basename(f) !== ".env.local");
+    const tracked = execFileSync("git", ["ls-files", "-z"], { encoding: "utf8" });
+    const added = execFileSync("git", ["ls-files", "--others", "--exclude-standard", "-z"], { encoding: "utf8" });
+    const files = [...new Set([...tracked.split("\0"), ...added.split("\0")])].filter(file => file && fs.existsSync(file));
     const totalBytes = files.reduce((sum, file) => sum + fs.statSync(file).size, 0);
-    const totalMb = totalBytes / (1024 * 1024);
-    expect(totalMb).toBeLessThan(10);
+    expect(totalBytes).toBeLessThan(10_000_000);
   });
 
   it("Documentation: README covers chosen vertical, approach, workflow, setup, and assumptions", () => {
     const readme = fs.readFileSync(path.join(ROOT, "README.md"), "utf8");
-    expect(readme).toMatch(/Chosen Vertical/i);
-    expect(readme).toMatch(/Approach & Logic/i);
-    expect(readme).toMatch(/How the Solution Works/i);
-    expect(readme).toMatch(/Setup Instructions/i);
-    expect(readme).toMatch(/Assumptions & Limitations/i);
+    expect(readme).toContain("Winter Smog & Urban Air Pollution Navigation");
+    expect(readme).toContain("Offline guidance");
+    expect(readme).toContain("npm ci");
+    expect(readme).toContain("npm run audit:submission");
+    expect(readme).toContain("illustrative product assumptions");
   });
 
   it("Accessibility: enforces reduced-motion media rules, skip link, and semantic landmarks", () => {
@@ -121,8 +123,8 @@ describe("PromptWars Submission Parameters Verification", () => {
     expect(studio).toContain("<main");
     expect(studio).toContain("<footer");
 
-    const sidebar = fs.readFileSync(path.join(ROOT, "src/components/studio/StudioSidebar.tsx"), "utf8");
-    expect(sidebar).toContain("<aside");
-    expect(sidebar).toContain("<nav");
+    const results = fs.readFileSync(path.join(ROOT, "src/components/studio/PlanResultsViews.tsx"), "utf8");
+    expect(results).toContain('role="tablist"');
+    expect(results).toContain('role="tabpanel"');
   });
 });

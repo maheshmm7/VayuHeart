@@ -1,13 +1,13 @@
 {
   "name": "vayuhearth",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
   "description": "GenAI-powered assistant helping families and communities navigate severe winter smog and urban air pollution.",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint .",
+    "lint": "eslint . --max-warnings=0",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -28,11 +28,12 @@
     "@types/react": "^19.1.5",
     "@types/react-dom": "^19.1.5",
     "@vitejs/plugin-react": "^4.5.0",
+    "axe-core": "4.14.1",
     "eslint": "^9.27.0",
     "eslint-config-next": "^16.4.6",
     "jsdom": "^26.1.0",
     "tailwindcss": "^4.1.7",
     "typescript": "^5.8.3",
-    "vitest": "^3.1.4"
+    "vitest": "^5.1.2"
   }
 }

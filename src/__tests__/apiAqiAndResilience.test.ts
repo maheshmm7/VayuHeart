@@ -39,13 +39,13 @@ describe("GET /api/aqi", () => {
     expect(res.status).toBe(400);
   });
 
-  it("returns 404 when geocoding finds no matching location", async () => {
+  it("returns 502 when a selected place cannot be resolved", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
       new Response(JSON.stringify({ results: [] }), { status: 200 }),
     );
 
-    const res = await GET(new Request("http://localhost/api/aqi?city=NoSuchPlaceXYZ"));
-    expect(res.status).toBe(404);
+    const res = await GET(new Request("http://localhost/api/aqi?city=NoSuchPlaceXYZ&id=123"));
+    expect(res.status).toBe(502);
   });
 
   it("returns 200 with resolvedName, usAqi, pm25, and severity band on valid lookup", async () => {
@@ -53,9 +53,7 @@ describe("GET /api/aqi", () => {
       .mockResolvedValueOnce(
         new Response(
           JSON.stringify({
-            results: [
-              { name: "Chennai", country: "India", latitude: 13.08, longitude: 80.27 },
-            ],
+            name: "Chennai", country: "India", latitude: 13.08, longitude: 80.27,
           }),
           { status: 200 },
         ),
@@ -63,13 +61,13 @@ describe("GET /api/aqi", () => {
       .mockResolvedValueOnce(
         new Response(
           JSON.stringify({
-            current: { us_aqi: 94.6, pm2_5: 28.4, pm10: 46.1 },
+            current: { time: new Date().toISOString(), us_aqi: 94.6, pm2_5: 28.4, pm10: 46.1 },
           }),
           { status: 200 },
         ),
       );
 
-    const res = await GET(new Request("http://localhost/api/aqi?city=Chennai"));
+    const res = await GET(new Request("http://localhost/api/aqi?city=Chennai%2C%20India&id=1264527"));
     expect(res.status).toBe(200);
     const json = await res.json();
     expect(json.resolvedName).toBe("Chennai, India");
@@ -80,7 +78,7 @@ describe("GET /api/aqi", () => {
 
   it("returns 502 gracefully when upstream air-quality API fails", async () => {
     vi.spyOn(globalThis, "fetch").mockRejectedValueOnce(new Error("Network down"));
-    const res = await GET(new Request("http://localhost/api/aqi?city=Chennai"));
+    const res = await GET(new Request("http://localhost/api/aqi?city=Chennai%2C%20India&id=1264527"));
     expect(res.status).toBe(502);
   });
 });
@@ -95,14 +93,14 @@ describe("Prompt Grounding, Cache Bounds & Gemini Fallback Resilience", () => {
     vi.restoreAllMocks();
   });
 
-  it("builds delimited prompt embedding both USER_CONTEXT and VERIFIED_METRICS", () => {
+  it("builds delimited prompt embedding both USER_CONTEXT and SCENARIO_ESTIMATES", () => {
     const metrics = calculateImpactMetrics(SAMPLE_REQUEST);
     const prompt = buildGeminiPrompt(SAMPLE_REQUEST, metrics);
 
     expect(prompt).toContain("<USER_CONTEXT>");
     expect(prompt).toContain("</USER_CONTEXT>");
-    expect(prompt).toContain("<VERIFIED_METRICS>");
-    expect(prompt).toContain("</VERIFIED_METRICS>");
+    expect(prompt).toContain("<SCENARIO_ESTIMATES>");
+    expect(prompt).toContain("</SCENARIO_ESTIMATES>");
     expect(prompt).toContain("Chennai");
     expect(prompt).toContain(String(metrics.monthlyCo2SavedKg));
   });

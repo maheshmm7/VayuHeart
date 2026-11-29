@@ -1,170 +1,50 @@
 import type { HouseholdImpactMetrics } from "./impactCalculator";
-import { VAYUHEARTH_DISCLAIMER } from "./promptBuilder";
+import { COMMUTE_LABELS } from "./impactCalculator";
+import { safetyFields } from "./guidance";
 import { getAqiSeverity } from "./sanitize";
 import type { ActionPlan, PlanRequest } from "./schemas";
 
-const COMMUTE_LABELS: Record<PlanRequest["commuteMode"], string> = {
-  solo_car: "solo car commute",
-  two_wheeler: "two-wheeler commute",
-  public_transit: "public transit commute",
-  carpool: "shared carpool",
-  walk_cycle: "walking/cycling trips",
-  work_from_home: "home-based routine",
-};
-
-const COMMUNITY_LABELS: Record<PlanRequest["communityType"], string> = {
-  apartment_rwa: "Apartment / Housing Society",
-  school_zone: "School & Parent Zone",
-  street_block: "Neighborhood Street Block",
-  workplace_hub: "Local Workplace Hub",
-};
-
-/**
- * Generates a deterministic, context-grounded plan when GEMINI_API_KEY is not set
- * or when offline simulation mode is active. Clearly surfaced in UI as Simulation Mode.
- */
-export function buildGroundedFallbackPlan(
-  input: PlanRequest,
-  metrics: HouseholdImpactMetrics,
-): ActionPlan {
-  const severity = getAqiSeverity(input.aqiValue);
-  const isCommunity = input.mode === "community";
-  const scopeLabel = isCommunity
-    ? `${COMMUNITY_LABELS[input.communityType]} (${input.communityHouseholds} households)`
-    : `${input.householdSize}-member family`;
-
-  const hasVulnerable = input.vulnerableGroups.length > 0;
-  const avoidWindow =
-    input.inversionPattern === "morning_evening_peak"
-      ? "6:00 AM - 10:00 AM & 6:30 PM - 10:30 PM"
-      : "All outdoor vigorous exertion (6:00 AM - 9:00 PM)";
-
-  const commuteSwapText =
-    input.commuteMode === "solo_car" || input.commuteMode === "two_wheeler"
-      ? `Shift 3 weekdays of your ${input.dailyCommuteKm} km ${COMMUTE_LABELS[input.commuteMode]} to metro/bus or a 3-family carpool`
-      : `Batch remaining errands into single midday loops to keep tailpipe cold-starts minimal`;
-
-  const kitchenHackSteps =
-    input.energySource === "biomass_wood"
-      ? "Eliminate indoor solid-fuel smoke by transitioning cooking/heating to electric induction or LPG with cross-ventilation during midday."
-      : input.energySource === "gas_stove"
-        ? "Run the kitchen exhaust or crack a leeward window for 10 minutes while frying, and cover pots to cut cooking-time NO2 and ultrafine particles."
-        : "Keep induction cooking covered and wipe surfaces with a damp microfiber cloth instead of dry sweeping to prevent resuspending settled PM2.5.";
-
-  const sealingHack =
-    input.ventilation === "leaky_windows"
-      ? "Apply low-cost foam weatherstripping and door-bottom draft snakes on windward windows before sunset to block evening smog infiltration."
-      : input.ventilation === "hepa_equipped"
-        ? "Run your HEPA purifier on medium continuous mode in the main sleeping room 1 hour before bedtime and clean pre-filters weekly."
-        : "Designate one inner bedroom as a 'clean-air sanctuary' with damp-towel sill sealing during severe evening inversion spikes.";
-
+/** Offline guidance is deliberately labelled separately from Gemini generation. */
+export function buildGroundedFallbackPlan(input: PlanRequest, metrics: HouseholdImpactMetrics): ActionPlan {
+  const community = input.mode === "community";
+  const target = COMMUTE_LABELS[input.targetCommuteMode ?? "public_transit"];
+  const days = input.swapDaysPerWeek ?? 3;
+  const noTravel = input.commuteMode === "work_from_home" || input.dailyCommuteKm === 0;
+  const travelAction = noTravel ? "Keep the zero-commute routine. Combine any optional errands when practical; no commute saving is claimed."
+    : `If feasible, replace ${days} of 5 weekly ${input.dailyCommuteKm} km round trips with ${target}. Avoid extra outdoor exposure during poor air conditions.`;
+  const indoorAction = input.ventilation === "hepa_equipped"
+    ? "Use your existing purifier in the occupied room, sized for that room. Follow the maker's filter and operating instructions; avoid ozone-generating devices."
+    : "Reduce indoor sources: avoid smoking, candles and incense; damp-wipe dusty surfaces. When outdoor air is polluted, reduce infiltration without blocking required ventilation.";
+  const cookingAction = input.energySource === "biomass_wood"
+    ? "Avoid indoor solid-fuel smoke. Explore a cleaner cooking option where affordable and safe; retain required ventilation and follow local installation advice."
+    : input.energySource === "diesel_backup"
+      ? "Keep generator exhaust outside and away from doors and windows. Never run a generator indoors or in an attached garage. Reduce unnecessary operation."
+      : "Use an externally vented kitchen extractor when cooking, cover pots where appropriate and reduce smoke. Recirculating fans do not remove all gases.";
+  const sharedSteps = ["Agree a no-idling policy at entrances and school gates.",
+    input.smogTriggers.includes("leaf_burning") ? "Arrange approved leaf collection or composting instead of burning." : "Combine optional deliveries and journeys where practical.",
+    "Nominate a volunteer to share official air-quality updates and check on residents who need support."];
   return {
-    headline: `${input.city} Winter Smog Plan for Your ${isCommunity ? "Community" : "Family"} (AQI ${input.aqiValue})`,
-    riskSummary: `In ${input.city}, AQI ${input.aqiValue} (${severity.label}) creates high winter particulate concentration for your ${scopeLabel}. ${severity.advisory} Following these targeted shifts can save ~${metrics.dailyCo2SavedKg} kg CO2e/day and reduce indoor PM2.5 exposure by an estimated ${metrics.indoorExposureDropPct}%.`,
-    airQualityWindow: {
-      bestOutdoorWindow: "12:30 PM - 3:30 PM (Solar Dispersion Window)",
-      avoidWindow,
-      inversionNote:
-        "Winter temperature inversions trap cold air and vehicle/heating exhaust near ground level at dawn and dusk; midday sunlight lifts the boundary layer and disperses particulates.",
-    },
+    headline: `${input.city}: your ${community ? "community" : "family"} clean-air plan`,
+    riskSummary: `US AQI ${input.aqiValue}: ${getAqiSeverity(input.aqiValue).label}. Based on modelled outdoor conditions. Prioritise exposure precautions today; transport savings describe a separate illustrative estimate.`,
+    ...safetyFields(input),
     dailyRoutine: [
-      {
-        timeBlock: "6:30 AM - 9:30 AM",
-        title: isCommunity ? "Staggered No-Idle Morning Drop-Off" : "Seal Home & Shift Morning Exercise",
-        action: isCommunity
-          ? `Coordinate ${input.communityHouseholds} households around ${COMMUNITY_LABELS[input.communityType]} to stagger school/work departures by 15 minutes and enforce zero engine idling at gates.`
-          : "Keep windows closed during early morning inversion, move brisk workouts indoors, and wear a well-fitted N95/KF94 mask if stepping out.",
-        impactWhy:
-          "Cold-start engines emit disproportionately high particulates; avoiding morning peak outdoor breathing cuts inhaled PM2.5 load substantially.",
-        modeTag: isCommunity ? "community" : "family",
-      },
-      {
-        timeBlock: "12:30 PM - 3:30 PM",
-        title: "Midday Air-Flush & Consolidated Errands",
-        action:
-          "Open cross-ventilating windows for 15-20 minutes only if outdoor haze visibly lifts around midday, and batch groceries, pharmacy runs, and deliveries into one trip.",
-        impactWhy:
-          "Ventilating during peak solar mixing refreshes indoor CO2 without flooding rooms with stagnant morning smog, while trip-chaining saves ~2-4 solo trips/week.",
-        modeTag: "shared",
-      },
-      {
-        timeBlock: "5:30 PM - 8:30 PM",
-        title: "Low-Emission Commute & Clean Cooking Window",
-        action: `${commuteSwapText}. Pair evening meals with covered-pot cooking and immediate exhaust/fan circulation.`,
-        impactWhy: `Reduces your household footprint by ~${metrics.monthlyCo2SavedKg} kg CO2e/month and prevents indoor cooking aerosols from stacking onto outdoor evening smog.`,
-        modeTag: "family",
-      },
-      {
-        timeBlock: "8:30 PM - 10:30 PM",
-        title: isCommunity ? "Zero-Burn Night Patrol & Clean Sanctuary" : "Sanctuary Room Prep & Damp Dusting",
-        action: isCommunity
-          ? "Have society guards/volunteers halt overnight leaf/trash burning and shift backup generator tests strictly to midday."
-          : "Wipe floors with a damp mop (never dry broom), seal bedroom gaps, and place moisture bowls or a DIY box-fan filter in sleeping spaces.",
-        impactWhy:
-          "One smoldering biomass pile at night spikes hyper-local PM2.5 for dozens of homes during calm winter inversions.",
-        modeTag: isCommunity ? "community" : "shared",
-      },
+      { timeBlock: "Before leaving", title: "Check conditions, then decide", action: `${getAqiSeverity(input.aqiValue).advisory} Check local alerts before school, work or errands.`, impactWhy: "Changing activity in response to actual conditions can reduce exposure. A clock time alone does not establish safety.", modeTag: "shared" },
+      { timeBlock: "Travel", title: noTravel ? "Keep unnecessary trips off the road" : "Choose your lower-emission journey", action: travelAction, impactWhy: `Selected commute scenario: approximately ${metrics.weeklyCo2SavedKg} kg CO2e saved per week. This is not a measured change in local pollution.`, modeTag: "shared" },
+      { timeBlock: "At home", title: "Reduce pollution at its source", action: cookingAction, impactWhy: "Source control prevents additional pollutants accumulating indoors. The size of any benefit depends on your home and equipment.", modeTag: "family" },
+      { timeBlock: "Together", title: community ? "Coordinate a practical community action" : "Prepare a cleaner occupied room", action: community ? sharedSteps[0] : indoorAction, impactWhy: "Small actions can improve daily routines without claiming an unmeasured health benefit.", modeTag: community ? "community" : "family" },
     ],
     indoorHacks: [
-      {
-        title: "Window & Door Gap Sealing",
-        effortLevel: "Free (5 min)",
-        steps: sealingHack,
-        pm25Effect: `Helps cut outdoor-to-indoor particulate infiltration by ~${metrics.indoorExposureDropPct}% during peak haze hours.`,
-      },
-      {
-        title: "Clean-Cook Kitchen Exhaust Habit",
-        effortLevel: "Free (5 min)",
-        steps: kitchenHackSteps,
-        pm25Effect: "Prevents indoor PM2.5 and NO2 spikes that can exceed outdoor winter smog levels inside closed kitchens.",
-      },
-      {
-        title: "DIY Box-Fan MERV-13 / Corsi-Rosenthal Filter",
-        effortLevel: "Low-Cost DIY",
-        steps:
-          "Tape a MERV-13 pleated furnace filter tightly onto the intake side of a standard box fan (sealed cardboard shroud) and run it in the main living/sleeping room.",
-        pm25Effect: "Delivers high clean-air delivery rate (CADR) at a fraction of commercial purifier cost, steadily scrubbing indoor fine dust.",
-      },
+      { title: "Reduce indoor sources", effortLevel: "Free (5 min)", steps: indoorAction, pm25Effect: "Reduces avoidable sources or infiltration; no numerical exposure reduction is claimed." },
+      { title: "Cook with effective extraction", effortLevel: "Free (5 min)", steps: cookingAction, pm25Effect: "Source control and extraction can reduce pollutant accumulation. Particle filters do not remove every gas." },
+      { title: input.budget === "equipment" ? "Choose room-sized particle filtration" : "Start with what you have", effortLevel: input.budget === "equipment" ? "Equipment" : "Free (5 min)",
+        steps: input.budget === "equipment" ? "Compare room size and clean-air delivery rate before buying a particle filter. Check replacement costs and avoid ozone generators." : "Damp-wipe surfaces and avoid smoke-producing activities. Check local clean-air spaces if home filtration is unavailable. Do not treat water bowls or plants as air filters.",
+        pm25Effect: "Benefits depend on airflow, room size, maintenance and pollution sources. Indoor measurements are needed to quantify changes." },
     ],
     sustainableAlternatives: [
-      {
-        currentHabit: `Daily ${COMMUTE_LABELS[input.commuteMode]} (${input.dailyCommuteKm} km)`,
-        suggestedSwap: commuteSwapText,
-        feasibilityTip:
-          "Start with Tuesday/Thursday transit or neighbor carpool days and track fuel savings over 2 weeks.",
-        directImpact: `Eliminates ~${metrics.soloTripsAvoidedPerWeek} solo trips/week and saves ~${metrics.monthlyCo2SavedKg} kg CO2e/month.`,
-      },
-      {
-        currentHabit: "Dry sweeping & unsealed winter heating drafts",
-        suggestedSwap: "Wet mopping + heavy thermal curtains / draft stoppers",
-        feasibilityTip:
-          "Thermal curtains retain indoor warmth naturally, cutting space-heater runtime and dust resuspension together.",
-        directImpact: "Cuts resuspended indoor dust immediately and lowers peak winter heating energy demand.",
-      },
-      {
-        currentHabit: isCommunity
-          ? "Individual deliveries, idling pickup lanes & dry leaf burning"
-          : "Ad-hoc single-item orders & solo errands",
-        suggestedSwap: isCommunity
-          ? "Neighborhood compost bins + consolidated delivery locker window"
-          : "Weekly consolidated errands + local pickup bundling",
-        feasibilityTip:
-          "Pin a shared pickup schedule in your building or family chat so everyone aligns around midday.",
-        directImpact: "Directly cuts local diesel delivery and biomass smoke plumes in your immediate breathing zone.",
-      },
+      { currentHabit: COMMUTE_LABELS[input.commuteMode], suggestedSwap: noTravel ? "Maintain your zero-commute routine" : `${days} days/week using ${target}`, feasibilityTip: travelAction, directImpact: `Illustrative commute-only saving: ${metrics.monthlyCo2SavedKg} kg CO2e/month; ${metrics.soloTripsAvoidedPerWeek} solo trips/week replaced.` },
+      { currentHabit: "Unnecessary indoor smoke and dust", suggestedSwap: "Source control and damp cleaning", feasibilityTip: "Use existing cleaning supplies first; avoid buying equipment before assessing the room.", directImpact: "Qualitative indoor air benefit; no percentage or carbon saving assigned." },
+      { currentHabit: "Separate optional journeys", suggestedSwap: "Coordinate errands and no-idling stops", feasibilityTip: community ? sharedSteps[0] : "Agree a practical weekly shopping list and combine stops when possible.", directImpact: "May reduce fuel use and local exhaust. Not added to the commute total to avoid double counting." },
     ],
-    communityBridge: {
-      actionTitle: `${input.city} Clean Winter Air Neighborhood Pact`,
-      neighborPitch: `Hi neighbors! With ${input.city} AQI near ${input.aqiValue}, if ${input.communityHouseholds} households in our ${COMMUNITY_LABELS[input.communityType]} coordinate midday errands, zero-idling gates, and a shared carpool/no-burn rule, we can cut ~${Math.round(metrics.monthlyCo2SavedKg * input.communityHouseholds)} kg CO2e/month together.`,
-      sharedSteps: [
-        "Set a zero-idling & zero-leaf-burning norm across building gates and common areas.",
-        "Launch a morning carpool/school-run sheet for families traveling along the same corridor.",
-        "Create one shared filtered clean-air lounge during severe AQI days for seniors and young children.",
-      ],
-    },
-    safetyNotice: hasVulnerable
-      ? `Priority safeguard for ${input.vulnerableGroups.join(", ")}: Keep prescribed inhalers/medications accessible, monitor symptoms closely when AQI exceeds 200, and keep indoor exertion gentle during severe smog days.`
-      : "Monitor local AQI updates before outdoor exercise; switch to fitted N95/KF94 masks if visibility drops or throat irritation occurs.",
-    disclaimer: VAYUHEARTH_DISCLAIMER,
+    communityBridge: { actionTitle: `${input.city} clean-air agreement`, neighborPitch: "Join a practical no-idling and cleaner-air routine. Use the participation slider to explore an illustrative shared commute scenario, assuming each household makes the same change.", sharedSteps },
   };
 }

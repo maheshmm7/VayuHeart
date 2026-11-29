@@ -59,11 +59,16 @@ export type SmogTrigger = z.infer<typeof SmogTriggerSchema>;
 
 export const PlanRequestSchema = z.object({
   mode: ScopeModeSchema,
+  locationId: z.number().int().positive().optional(),
   city: z
     .string()
-    .transform((v) => sanitizeText(v, 80))
+    .transform((v) => sanitizeText(v, 120))
     .refine((v) => v.length >= 2, "Please enter a city or neighborhood (at least 2 characters)."),
-  aqiValue: z.coerce.number().int().min(10).max(999),
+  aqiValue: z.number().int().min(0).max(500),
+  aqiSource: z.literal("modelled").optional(),
+  targetCommuteMode: CommuteModeSchema.optional(),
+  swapDaysPerWeek: z.number().int().min(0).max(5).optional(),
+  budget: z.enum(["free", "low_cost", "equipment"]).optional(),
   inversionPattern: InversionPatternSchema.default("morning_evening_peak"),
   householdSize: z.coerce.number().int().min(1).max(15).default(4),
   vulnerableGroups: z.array(VulnerableGroupSchema).max(4).default(["children", "seniors"]),

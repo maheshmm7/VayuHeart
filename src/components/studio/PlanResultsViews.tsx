@@ -1,262 +1,34 @@
 "use client";
+import { useState } from "react";
+import { ArrowRight, Copy } from "lucide-react";
+import type { PlanRequest } from "@/lib/schemas";
+import type { PlanResponse } from "@/hooks/usePlanner";
+import type { StudioViewId } from "@/lib/plannerConfig";
+import { projectCommunityRipple } from "@/lib/impactCalculator";
+import { buildCommunityBrief } from "./RippleSimulator";
+import { AppButton } from "@/components/ui/Primitives";
 
-import React from "react";
-import {
-  AlertTriangle,
-  Clock,
-  Leaf,
-  ShieldCheck,
-  Sparkles,
-  Users,
-} from "lucide-react";
-import { VayuHearthLoader } from "@/components/brand/VayuHearthLoader";
-import { AppButton, AppCard } from "@/components/ui/Primitives";
-import type {
-  HouseholdImpactMetrics,
-  ImpactCategoryComparison,
-} from "@/lib/impactCalculator";
-import type { ActionPlan, ScopeMode } from "@/lib/schemas";
-import { ImpactChart } from "./ImpactChart";
-import { RippleSimulator } from "./RippleSimulator";
-import type { StudioViewId } from "./StudioSidebar";
-
-interface PlanResultsViewsProps {
-  activeView: Exclude<StudioViewId, "setup">;
-  plan: ActionPlan | null;
-  impactMetrics: HouseholdImpactMetrics | null;
-  comparisonItems: ImpactCategoryComparison[] | null;
-  mode: ScopeMode;
-  initialCommunityHouseholds: number;
-  isLoading: boolean;
-  errorMessage: string | null;
-  onBackToSetup: () => void;
-  onGenerateNow: () => void;
-}
-
-const GENERATION_STEPS = [
-  "Step 1 of 3: Computing baseline emissions & winter inversion risk...",
-  "Step 2 of 3: Tailoring routines, indoor hacks & sustainable swaps...",
-  "Step 3 of 3: Validating recommendations & direct impact metrics...",
-];
-
-/**
- * Renders one focused single-screen results view (`routine`, `indoor`, `impact`,
- * or `community`) so users never encounter nested scrollbars or long vertical walls.
- */
-export function PlanResultsViews({
-  activeView,
-  plan,
-  impactMetrics,
-  comparisonItems,
-  mode,
-  initialCommunityHouseholds,
-  isLoading,
-  errorMessage,
-  onBackToSetup,
-  onGenerateNow,
-}: PlanResultsViewsProps) {
-  if (isLoading) {
-    return (
-      <VayuHearthLoader
-        label="Crafting your tailored winter smog plan..."
-        steps={GENERATION_STEPS}
-      />
-    );
-  }
-
-  if (errorMessage) {
-    return (
-      <AppCard className="border-red-300 bg-red-50/50">
-        <div className="flex items-start gap-3">
-          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-red-600" aria-hidden="true" />
-          <div className="space-y-2">
-            <h2 className="font-heading text-base font-bold text-slate-900">
-              Could not generate plan
-            </h2>
-            <p className="text-sm text-slate-700">{errorMessage}</p>
-            <AppButton variant="outline" size="sm" onClick={onBackToSetup}>
-              Review Context &amp; Setup
-            </AppButton>
-          </div>
-        </div>
-      </AppCard>
-    );
-  }
-
-  if (!plan || !impactMetrics || !comparisonItems) {
-    return (
-      <AppCard className="flex h-full min-h-[340px] flex-col items-center justify-center p-8 text-center">
-        <div className="flex h-12 w-12 items-center justify-center rounded-[12px] bg-blue-50 text-[#1E3A8A]">
-          <Sparkles className="h-6 w-6" aria-hidden="true" />
-        </div>
-        <h2 className="mt-4 font-heading text-lg font-bold text-slate-900">
-          No Action Plan Generated Yet
-        </h2>
-        <p className="mt-1.5 max-w-md text-xs leading-relaxed text-slate-600">
-          Enter your city and household or community details in Context &amp; Setup, then generate
-          your tailored winter smog plan.
-        </p>
-        <div className="mt-5 flex flex-wrap justify-center gap-2.5">
-          <AppButton variant="primary" size="md" onClick={onGenerateNow}>
-            <Sparkles className="h-4 w-4" aria-hidden="true" />
-            Generate From Current Setup
-          </AppButton>
-          <AppButton variant="outline" size="md" onClick={onBackToSetup}>
-            Go to Context &amp; Setup
-          </AppButton>
-        </div>
-      </AppCard>
-    );
-  }
-
-  return (
-    <div className="space-y-4" aria-live="polite">
-      {/* Compact Plan Banner */}
-      <AppCard className="bg-slate-50/60 py-3.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-heading text-sm font-bold text-slate-900 sm:text-base">
-            {plan.headline}
-          </h2>
-
-          <span className="rounded-md border border-slate-200 bg-white px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-slate-600">
-            {mode} playbook
-          </span>
-        </div>
-      </AppCard>
-
-      {activeView === "routine" && (
-        <div className="space-y-3.5">
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
-            <AppCard className="md:col-span-6">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                Smog Risk Summary
-              </p>
-              <p className="mt-1 text-xs leading-relaxed text-slate-700">{plan.riskSummary}</p>
-            </AppCard>
-            <AppCard className="border-emerald-200 bg-emerald-50/50 md:col-span-3">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-emerald-900">
-                Best Outdoor Window
-              </p>
-              <p className="font-mono-metric mt-1 text-xs font-bold text-emerald-950">
-                {plan.airQualityWindow.bestOutdoorWindow}
-              </p>
-            </AppCard>
-            <AppCard className="border-red-200 bg-red-50/50 md:col-span-3">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-red-900">
-                Peak Inversion (Avoid)
-              </p>
-              <p className="font-mono-metric mt-1 text-xs font-bold text-red-950">
-                {plan.airQualityWindow.avoidWindow}
-              </p>
-            </AppCard>
-          </div>
-
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-            {plan.dailyRoutine.map((item, idx) => (
-              <AppCard key={`${item.timeBlock}-${idx}`} className="flex flex-col justify-between">
-                <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono-metric inline-flex items-center gap-1.5 text-xs font-bold text-[#1E3A8A]">
-                      <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-                      {item.timeBlock}
-                    </span>
-                    <span className="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-600">
-                      {item.modeTag}
-                    </span>
-                  </div>
-                  <h3 className="mt-1.5 font-heading text-sm font-bold text-slate-900">
-                    {item.title}
-                  </h3>
-                  <p className="mt-1 text-xs leading-relaxed text-slate-700">{item.action}</p>
-                </div>
-                <p className="mt-2.5 rounded-[8px] bg-slate-100 px-2.5 py-1.5 text-[11px] font-medium text-slate-800">
-                  Direct Impact: {item.impactWhy}
-                </p>
-              </AppCard>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {activeView === "indoor" && (
-        <div className="space-y-3.5">
-          <div className="grid grid-cols-1 gap-3.5 md:grid-cols-3">
-            {plan.indoorHacks.map((hack, idx) => (
-              <AppCard key={`${hack.title}-${idx}`} className="flex flex-col justify-between">
-                <div>
-                  <span className="inline-block rounded-md bg-orange-50 px-2.5 py-0.5 text-[11px] font-semibold text-[#C2410C] ring-1 ring-orange-200">
-                    {hack.effortLevel}
-                  </span>
-                  <h3 className="mt-2.5 flex items-center gap-1.5 font-heading text-sm font-bold text-slate-900">
-                    <ShieldCheck className="h-4 w-4 text-[#1E3A8A]" aria-hidden="true" />
-                    {hack.title}
-                  </h3>
-                  <p className="mt-1.5 text-xs leading-relaxed text-slate-700">{hack.steps}</p>
-                </div>
-                <p className="mt-3 border-t border-slate-200 pt-2.5 text-xs font-semibold text-[#1E3A8A]">
-                  {hack.pm25Effect}
-                </p>
-              </AppCard>
-            ))}
-          </div>
-
-          <AppCard className="bg-slate-50/70">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-              Winter Inversion &amp; Safety Guidance
-            </p>
-            <p className="mt-1 text-xs text-slate-700">{plan.airQualityWindow.inversionNote}</p>
-            <p className="mt-1.5 text-xs font-medium text-slate-900">{plan.safetyNotice}</p>
-          </AppCard>
-        </div>
-      )}
-
-      {activeView === "impact" && (
-        <div className="space-y-3.5">
-          <ImpactChart items={comparisonItems} />
-
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-            {plan.sustainableAlternatives.map((alt, idx) => (
-              <AppCard key={`${alt.currentHabit}-${idx}`} className="flex flex-col justify-between">
-                <div className="space-y-2">
-                  <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#1E3A8A]">
-                    <Leaf className="h-3.5 w-3.5" aria-hidden="true" />
-                    Sustainable Swap
-                  </div>
-                  <p className="text-xs text-slate-500">
-                    <span className="font-semibold text-slate-700">Replace:</span> {alt.currentHabit}
-                  </p>
-                  <p className="text-sm font-bold text-slate-900">{alt.suggestedSwap}</p>
-                  <p className="text-xs leading-relaxed text-slate-700">{alt.feasibilityTip}</p>
-                </div>
-                <p className="mt-3 border-t border-slate-200 pt-2 text-xs font-semibold text-[#1E3A8A]">
-                  {alt.directImpact}
-                </p>
-              </AppCard>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {activeView === "community" && (
-        <div className="space-y-3.5">
-          <div className="flex items-center gap-2 text-xs font-semibold text-slate-700">
-            <Users className="h-4 w-4 text-[#1E3A8A]" aria-hidden="true" />
-            <span>Scale your choices across your apartment society, school zone, or street block</span>
-          </div>
-          <RippleSimulator
-            impactMetrics={impactMetrics}
-            communityBridge={plan.communityBridge}
-            mode={mode}
-            initialCommunityHouseholds={initialCommunityHouseholds}
-          />
-          <AppCard className="bg-slate-50/70 py-3">
-            <p className="text-xs text-slate-700">
-              <strong className="text-slate-900">Safety Note: </strong>
-              {plan.safetyNotice}
-            </p>
-          </AppCard>
-        </div>
-      )}
+export function PlanResultsViews({ view, result, payload, busy, error, generatedAt, onEdit, onSelectView }: { view: StudioViewId; result: PlanResponse | null; payload: PlanRequest; busy: boolean; error: string | null; generatedAt: string | null; onEdit: () => void; onSelectView?: (view: StudioViewId) => void }) {
+  const [selectedAction, setSelectedAction] = useState(0);
+  const [selectedHack, setSelectedHack] = useState(0);
+  const [households, setHouseholds] = useState(payload.communityHouseholds);
+  const [copied, setCopied] = useState(false);
+  if (busy) return <section className="vh-empty" role="status" aria-busy="true"><span className="vh-loading-dot" /><h2>Making your clean-air plan</h2><p>Turning local air conditions and your choices into practical actions.</p></section>;
+  if (error) return <section className="vh-empty vh-error" role="alert"><h2>The plan could not be created</h2><p>{error}</p><AppButton onClick={onEdit}>Review details</AppButton></section>;
+  if (!result) return <section className="vh-empty"><span className="vh-eyebrow">YOUR NEXT STEP</span><h2>Make a plan for your city.</h2><p>Tell us where you live and how you travel. Your plan will show useful outdoor, indoor and lower emission choices.</p><AppButton onClick={onEdit}>Create a plan<ArrowRight size={17} /></AppButton></section>;
+  const { plan, impactMetrics: metrics } = result;
+  const tab: "routine" | "indoor" | "impact" = view === "indoor" ? "indoor" : view === "impact" || view === "community" ? "impact" : "routine";
+  const action = plan.dailyRoutine[Math.min(selectedAction, plan.dailyRoutine.length - 1)];
+  const hack = plan.indoorHacks[Math.min(selectedHack, plan.indoorHacks.length - 1)];
+  const ripple = projectCommunityRipple(metrics, households);
+  return <div className="vh-plan">
+    <div className="vh-plan-lead"><div><span className="vh-eyebrow">YOUR CLEAN-AIR PLAN</span><h2>{plan.headline}</h2><p>{plan.riskSummary}</p></div><div className="vh-plan-meta"><span>{result.source === "gemini" ? "Made with Gemini" : "Offline guidance"}</span><span>Modelled air · {payload.aqiValue} US AQI</span>{generatedAt && <span>{new Date(generatedAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}</span>}</div></div>
+    <div className="vh-plan-tabs" role="tablist" aria-label="Your plan"><button type="button" role="tab" aria-selected={tab === "routine"} onClick={() => onSelectView?.("routine")}>Today</button><button type="button" role="tab" aria-selected={tab === "indoor"} onClick={() => onSelectView?.("indoor")}>At home</button><button type="button" role="tab" aria-selected={tab === "impact"} onClick={() => onSelectView?.("impact")}>Your impact</button></div>
+    <div className="vh-plan-body" role="tabpanel">
+      {tab === "routine" && <div className="vh-routine-layout"><section className="vh-feature"><span className="vh-eyebrow">A DAY THAT RESPONDS TO THE AIR</span><h3>{action.title}</h3><p>{action.action}</p><div className="vh-why"><strong>Why this helps</strong><p>{action.impactWhy}</p></div></section><div className="vh-action-list-new" aria-label="Choose an action">{plan.dailyRoutine.map((item, i) => <button type="button" key={`${i}-${item.title}`} aria-pressed={selectedAction === i} onClick={() => setSelectedAction(i)}><span>{String(i + 1).padStart(2, "0")} · {item.timeBlock}</span><strong>{item.title}</strong><ArrowRight size={18} aria-hidden="true" /></button>)}</div><aside className="vh-side-note"><strong>Before you head out</strong><p>{plan.airQualityWindow.bestOutdoorWindow}</p><p>{plan.safetyNotice}</p></aside></div>}
+      {tab === "indoor" && <div className="vh-home-layout"><section className="vh-hack-feature"><span className="vh-eyebrow">AT HOME · {hack.effortLevel}</span><h3>{hack.title}</h3><p>{hack.steps}</p><div className="vh-why"><strong>What this changes</strong><p>{hack.pm25Effect}</p></div></section><div className="vh-hack-choices"><strong>Choose a home action</strong>{plan.indoorHacks.map((item, i) => <button type="button" key={item.title} aria-pressed={selectedHack === i} onClick={() => setSelectedHack(i)}><span>{String(i + 1).padStart(2, "0")}</span>{item.title}<ArrowRight size={16} aria-hidden="true" /></button>)}<details><summary>Ventilation guidance</summary><p>{plan.airQualityWindow.inversionNote}</p></details></div></div>}
+      {tab === "impact" && <div className="vh-impact-layout"><section className="vh-impact-main"><span className="vh-eyebrow">LOWER EMISSION CHOICES</span><h3>A small shift, made visible.</h3><div className="vh-impact-figures"><div><strong>{metrics.monthlyCo2SavedKg}</strong><span>kg CO₂e / month, estimated</span></div><div><strong>{metrics.soloTripsAvoidedPerWeek}</strong><span>solo trips / week replaced</span></div></div><p>{plan.sustainableAlternatives[0]?.suggestedSwap}</p><details><summary>Why this swap and how it is estimated</summary><p>{plan.sustainableAlternatives[0]?.feasibilityTip}</p><p>{metrics.methodologyNote}</p></details></section><section className="vh-ripple"><span className="vh-eyebrow">THE COMMUNITY RIPPLE</span><h3>What if neighbours joined in?</h3><p>Explore the shared effect of households making the same journey change.</p><label htmlFor="vh-ripple-slider">Households joining in <strong>{households}</strong></label><input id="vh-ripple-slider" type="range" min={1} max={500} value={households} onChange={(e) => { setHouseholds(Number(e.target.value)); setCopied(false); }} /><p className="vh-ripple-figure"><strong>{ripple.monthlyCo2SavedKg}</strong> kg CO₂e / month if all participate</p><AppButton variant="outline" onClick={async () => { try { await navigator.clipboard.writeText(buildCommunityBrief(plan.communityBridge, metrics, households)); setCopied(true); } catch { setCopied(false); } }}><Copy size={16} aria-hidden="true" />{copied ? "Brief copied" : "Copy community brief"}</AppButton><small>Illustrative, not a measured improvement in local air or health.</small></section></div>}
     </div>
-  );
+    <div className="vh-plan-foot"><span>{result.source === "simulation" ? "Offline plan: predefined guidance; review any free-text constraints manually." : "AI plan: review recommendations against official local advice."}</span><details><summary>Sources & limitations</summary><p>{plan.disclaimer}</p><p>Air readings are modelled. Travel savings are illustrative; indoor and health effects are not measured.</p><a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo / CAMS ↗</a></details></div>
+  </div>;
 }
