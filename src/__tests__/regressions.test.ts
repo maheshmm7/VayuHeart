@@ -36,13 +36,34 @@ describe("AQI truthfulness and freshness", () => {
     vi.spyOn(globalThis,"fetch").mockResolvedValueOnce(new Response(JSON.stringify(geo))).mockResolvedValueOnce(new Response(JSON.stringify({ current: { time: "2020-01-01T00:00", us_aqi: 20 } })));
     expect((await GET(new Request("http://localhost/api/aqi?city=Delhi%2C%20India&id=1273294"))).status).toBe(502);
   });
-  it("rejects expired, future and wrong-city readings", () => {
+  it("rejects expired, future and wrong-city readings while tolerating minor clock skew", () => {
     const fresh = reading(); expect(isFreshReading(fresh, "delhi, india", Date.now(), 1273294)).toBe(true);
+    expect(isFreshReading(fresh, sample.city, Date.now()-10*1000, 1273294)).toBe(true);
     expect(isFreshReading(fresh, "London")).toBe(false);
     expect(isFreshReading(fresh, sample.city, Date.now()+31*60*1000)).toBe(false);
     expect(isFreshReading(fresh, sample.city, Date.now()-60*1000)).toBe(false);
     expect(isFreshReading({ ...fresh, dataTime: null }, sample.city)).toBe(false);
     expect(isFreshReading(fresh, sample.city, Date.now(), 999)).toBe(false);
+  });
+  it("compensates for client clock skew using server Date header", async () => {
+    const skewedNow = Date.now() + 2 * 60 * 1000;
+    const skewedReading = { ...reading(), fetchedAt: new Date(skewedNow).toISOString(), dataTime: new Date(skewedNow - 10 * 60 * 1000).toISOString() };
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(JSON.stringify(skewedReading), { status: 200, headers: { "Content-Type": "application/json", Date: new Date(skewedNow).toUTCString() } }),
+    );
+    const { result, unmount } = renderHook(() => useAirQuality(sample.city, 1273294));
+    await act(async () => { await result.current.refresh(); });
+    await waitFor(() => expect(result.current.reading?.usAqi).toBe(42));
+    expect(result.current.message).toBeNull();
+    unmount();
+  });
+  it("normalizes whitespace when matching geocoded place name against sanitized query", async () => {
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response(JSON.stringify({ name: "Delhi  ", country: "India", latitude: 28.6, longitude: 77.2 })))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ current: { time: new Date().toISOString(), us_aqi: 88, pm2_5: 25 } })));
+    const response = await GET(new Request("http://localhost/api/aqi?city=Delhi%2C%20India&id=1273294"));
+    expect(response.status).toBe(200);
+    expect((await response.json()).usAqi).toBe(88);
   });
   it("ignores a slower response for the previous city", async () => {
     vi.useFakeTimers();

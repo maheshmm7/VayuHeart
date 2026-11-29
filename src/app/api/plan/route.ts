@@ -7,6 +7,8 @@ import { readBoundedBody } from "@/lib/requestBody";
 
 const MAX_BODY_BYTES = 12_000;
 const RATE_LIMIT_PER_MIN = 20;
+export const dynamic = "force-dynamic";
+export const maxDuration = 30;
 
 export async function POST(request: Request) {
   const origin = request.headers.get("origin");

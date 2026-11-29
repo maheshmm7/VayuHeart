@@ -22,7 +22,7 @@ export function loadWorkspaceState(): PersistedWorkspaceState | null {
             return null;
         const age = Date.now() - Date.parse(value.data.savedAt);
         // A plan is not a current advisory after a refresh more than 30 minutes later.
-        if (age < 0 || age > 30 * 60 * 1000)
+        if (age < -30_000 || age > 30 * 60 * 1000)
             return { ...value.data, plan: null, impactMetrics: null, source: null, modelName: null, activeView: "setup", liveAqiMeta: null };
         return value.data;
     }

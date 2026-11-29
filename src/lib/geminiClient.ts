@@ -68,8 +68,8 @@ export async function generateActionPlan(
     };
   }
 
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
-  const candidates = buildModelCandidates(process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL).slice(0, 2);
+  const apiKey = process.env.GEMINI_API_KEY?.trim().replace(/^["']|["']$/g, "");
+  const candidates = buildModelCandidates(process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL).slice(0, 3);
 
   if (preferSimulation || !apiKey) {
     const plan = buildGroundedFallbackPlan(input, metrics);
@@ -89,7 +89,6 @@ export async function generateActionPlan(
   try {
     const promptText = buildGeminiPrompt(input, metrics);
     let lastStatus = 0;
-    const signal = AbortSignal.timeout(GEMINI_TIMEOUT_MS);
 
     for (const model of candidates) {
       const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
@@ -102,7 +101,7 @@ export async function generateActionPlan(
           "Content-Type": "application/json",
           "x-goog-api-key": apiKey,
         },
-        signal,
+        signal: AbortSignal.timeout(GEMINI_TIMEOUT_MS),
         body: JSON.stringify({
           systemInstruction: {
             parts: [{ text: SYSTEM_INSTRUCTION }],

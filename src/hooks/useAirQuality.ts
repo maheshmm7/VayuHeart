@@ -7,6 +7,7 @@ export function useAirQuality(city: string, locationId?: number) {
     const [loadingKey, setLoadingKey] = useState<string | null>(null);
     const [notice, setNotice] = useState<{ key: string; text: string } | null>(null);
     const [clock, setClock] = useState(() => Date.now());
+    const [serverOffset, setServerOffset] = useState(0);
     const sequence = useRef(0);
     const controller = useRef<AbortController | null>(null);
     const invalidate = useCallback(() => { ++sequence.current; controller.current?.abort(); }, []);
@@ -23,12 +24,16 @@ export function useAirQuality(city: string, locationId?: number) {
         setNotice({ key, text: "Checking modelled outdoor conditions…" });
         try {
             const response = await fetch(`/api/aqi?city=${encodeURIComponent(query)}&id=${locationId}`, { signal: active.signal });
+            const dateHeader = response.headers?.get?.("date");
+            const serverMs = dateHeader ? Date.parse(dateHeader) : NaN;
+            const nextOffset = Number.isFinite(serverMs) ? serverMs - Date.now() : 0;
             const data: unknown = await response.json();
             const result = AqiReadingSchema.safeParse(data);
-            if (!response.ok || !result.success || !isFreshReading(result.data, query, Date.now(), locationId))
+            if (!response.ok || !result.success || !isFreshReading(result.data, query, Date.now() + nextOffset, locationId))
                 throw new Error("No current valid reading");
             if (requestId !== sequence.current)
                 return;
+            setServerOffset(nextOffset);
             setReading(result.data);
             setClock(Date.now());
             setNotice(null);
@@ -50,6 +55,6 @@ export function useAirQuality(city: string, locationId?: number) {
     }, [refresh, invalidate]);
     useEffect(() => { const timer = setInterval(() => setClock(Date.now()), 30000); return () => clearInterval(timer); }, []);
     const key = `${locationId ?? 0}:${city.trim()}`;
-    return { reading: locationId && isFreshReading(reading, city, clock, locationId) ? reading : null,
+    return { reading: locationId && isFreshReading(reading, city, clock + serverOffset, locationId) ? reading : null,
         loading: loadingKey === key, message: notice?.key === key ? notice.text : null, refresh };
 }
